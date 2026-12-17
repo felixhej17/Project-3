@@ -4,6 +4,37 @@ import scipy.linalg
 import matplotlib.pyplot as plt
 from project0 import IVP, LTE, ExplicitEuler, TrapezoidalRule, Solver
 from project2 import FDMd2dx2, Dirichlet, FDMddx
+from matplotlib.widgets import Slider
+
+#För plot med tids-slider
+def plot_single_timestep_and_show(tt, xx, U):
+        _, ax = plt.subplots()
+        plt.subplots_adjust(bottom=0.25)
+        plt.xlim(0, xx[-1])
+        plt.ylim(1.2 * U.min(), 1.2 * U.max())
+        plt.xlabel("x")
+        plt.ylabel("u")
+
+
+        (plot,) = plt.plot(xx, U[:,0], lw=3, color="green")
+        plt.title("T=0")
+        # Set the frequency and amplitude axis
+        slider_axis = plt.axes(
+            [0.15, 0.08, 0.65, 0.03],
+        )
+
+        # Set the slider for frequency and amplitude
+        slider = Slider(slider_axis, "Time", 0, len(tt)-1, valstep=1)
+
+        def update(val):
+            index = slider.val
+            ax.set_title(f"T={tt[index]:.3f}")
+
+            plot.set_ydata(U[:,index])
+
+        slider.on_changed(update)
+        plt.show()
+
 
 #2.5 (se längre ner)
 class CrankNicolson(TrapezoidalRule):
@@ -349,15 +380,13 @@ def f32():
 
     ivp = ConvDiffIVP(t0=0, T=0.1, a=1, d=0.1, L=1, N=100, g=g)
     solver = ConvDiffSolver(ivp, 1000)
-    t, U = solver.integrate()
+    tt, U = solver.integrate()
+    xx = ivp.grid
+    
+    
+    plot_single_timestep_and_show(tt, xx, U)
 
-    plt.plot(ivp.grid, U[:, -1])
-    plt.xlabel("x")
-    plt.ylabel("u(T,x)")
-    plt.title("Convection-diffusion ekvationen")
-    plt.grid()
-    plt.show()
-    #Grafen visar numeriska lösningen till konvektions diffusionskevationen vid sluttiden T=0.1
+    #Grafen visar numeriska lösningen till konvektions diffusionskevationen med slider fram till T=0.1
     #Dvs beskriver hur en initial koncentration eller puls förändras över tid genom konvektion och diffusion
     #Konvektion: pulsen transporteras åt höger med hastigheten a=1.
     #Diffusion: pulsen breder ut sig ty ämnet sprids från områden med hög koncentration till ställen med låg koncentration
@@ -452,14 +481,14 @@ def f34():
 
     plt.tight_layout()
     plt.show()
-    #Rimliga grafer ty ingen diffusion sker för d=0
+    #Rimliga grafer ty ingen diffusion sker för d=0. vi har bara en förstaderivata -> ett randvillkor men vi ger två randvillkor vilket gör ekvationen överbestämd därav felet
 
 #4.1 
 
 # Varje U(t)_d = U(t)_(d+N*m) där m är ett heltal.
 # Dvs U(t)_0 = U(t)_N = U(t)_2N etc
 
-#4.2
+#4.2, 4.3
 # g(0) = g(1) och g'(0)=g'(1) ger oss en möjlig startfunktion  g(x)= x^2(1-x)
 
 def AdvectionStep(Un, mu, a):
@@ -549,8 +578,7 @@ def f45():
 #5.2
 
 #u(t+Dt, x) = u(t, x) - Dt * u*u_x + (Dt)^2/2! * (2*u*u_x^2+u^2*u_xx)
-#U^(n+1) = U^n - Dt * U^n*S_(Dx)*U^n + (Dt)^2/2! * (2*U^n*(S_(Dx)*U^n)^2 + (U^n)^2*T_(Dx)*U^n) ...
-
+#U^(n+1) = U^n - Dt * U^n*S_(Dx)*U^n + (Dt)^2/2! * (2*U^n*(S_(Dx)*U^n)^2 + (U^n)^2*T_(Dx)*U^n)
 
 #5.3
 def LW(Un, mu):
@@ -622,3 +650,5 @@ def f55():
     ax.set_title(f"Viscous Burgers, d = {d}, N = {N}, M = {M}")
     
     plt.show()
+    
+    plot_single_timestep_and_show(tt, xx, U)
