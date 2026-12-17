@@ -2,14 +2,14 @@ import numpy as np
 import scipy as sp
 import scipy.linalg
 import matplotlib.pyplot as plt
-from project0 import LTE, ExplicitEuler, TrapezoidalRule
+from project0 import IVP, LTE, ExplicitEuler, TrapezoidalRule, Solver
 from project2 import FDMd2dx2, Dirichlet, FDMddx
 
 #2.5 (se längre ner)
 class CrankNicolson(TrapezoidalRule):
     pass
-#2.1
 
+#2.1
 def f21():
     #Explicit Euler => kan skriva U'=T_deltax*U som 
     #U^n+1 = U^n + deltat*T_deltax*U^n
@@ -154,7 +154,8 @@ def f24():
     plt.show()
     #Funkar ty är som u(t)=2e^-t vilket var målet
 
-    #2.5 Modifiera koden från 2.1 så att använder trapezoidal istället för explicit euler
+#2.5 Modifiera koden från 2.1 så att använder trapezoidal istället för explicit euler
+def f25():
     #Kallas crank-nicolson. se högst upp
 
     L=1
@@ -195,7 +196,7 @@ def f26():
     #2.6 undersök om Crank-Nicolson kan lösa diffusionsekvationen stabilt även om CFL villkoret överskrids
     #Undersök om ger stabil lösning då explicit euler blev instabil
     #Undersök om kan använda större tidssteg än explicit euler
-    #Underösk om fortfarande stabil när byter begynnelsevillkor
+    #Undersök om fortfarande stabil när byter begynnelsevillkor
     L = 1
     T = 0.01
     N=100
@@ -317,6 +318,7 @@ def f31():
 #Med trapetsregeln ger detta ett ekvationssystem för varje tidssteg som ska lösas
 
 #Skapa matrisen A med Tmat som approx. 2:a derivatan och Smat den som approx. 1:a derivatan
+
 class ConvDiffIVP(LTE):
     def __init__(self,t0, T, a, d, L, N, g):
                 #Randvillkor
@@ -451,3 +453,172 @@ def f34():
     plt.tight_layout()
     plt.show()
     #Rimliga grafer ty ingen diffusion sker för d=0
+
+#4.1 
+
+# Varje U(t)_d = U(t)_(d+N*m) där m är ett heltal.
+# Dvs U(t)_0 = U(t)_N = U(t)_2N etc
+
+#4.2
+# g(0) = g(1) och g'(0)=g'(1) ger oss en möjlig startfunktion  g(x)= x^2(1-x)
+
+def AdvectionStep(Un, mu, a):
+    return (a*mu/2 * (1 + a*mu) * np.roll(Un, 1) + (1 - a**2*mu**2) * Un - a*mu/2 * (1 - a*mu) * np.roll(Un, -1))
+
+class AdvectionIVP(IVP):
+    def __init__(self, t0, T, a, N, g):
+        self.a = a
+        self.dx = 1/N
+        self.grid = np.arange(N) * self.dx
+        super().__init__(t0, T, g(self.grid))
+
+class LaxWendroff(Solver):
+    def step(self, tn, un):
+        mu = self.h / self.ivp.dx
+        return AdvectionStep(un, mu, self.ivp.a)
+
+#4.4
+
+def f44():
+    def g(x):
+        return np.exp(-100*(x - 0.5)**2)
+
+    N = 100
+    T = 12 
+    #abs(a)*T = 6, pulsen korsar randen 6 gånger
+    M = 1000
+    a_values = [-0.5, 0.5]
+
+    fig = plt.figure(figsize=(14, 10))
+
+    for i, a in enumerate(a_values):
+        ivp = AdvectionIVP(t0=0, T=T, a=a, N=N, g=g)
+        solver = LaxWendroff(ivp, M)
+        tt, us = solver.integrate()                 
+        # us: (N, M+1)
+        print("a =", a, " CFL =", a*solver.h/ivp.dx)
+
+        #Lägger till u(t,1) = u(t,0) bara för plotten
+        xx = np.append(ivp.grid, 1.0)
+        U = np.vstack([us, us[0:1, :]])             
+        # (N+1, M+1)
+        TT, XX = np.meshgrid(tt, xx)
+            
+        ax = fig.add_subplot(1, 2, i+1, projection='3d')
+        ax.plot_surface(TT, XX, U, cmap=plt.colormaps['viridis'])
+        ax.view_init(90, 180)
+        ax.set_xlabel("Tid t")
+        ax.set_ylabel("Position x")
+        ax.set_zlabel("u(t,x)")
+        ax.set_title(f"a = {a}")
+
+    plt.show()
+
+#4.5
+def f45():
+    def g(x):
+        return np.exp(-100*(x - 0.5)**2)
+
+    N = 180
+    T = 5
+    M_values = [900, 1000]
+    a = 1
+
+    for i, M in enumerate(M_values):
+        ivp = AdvectionIVP(t0=0, T=T, a=a, N=N, g=g)
+        solver = LaxWendroff(ivp, M)
+        tt, us = solver.integrate()
+        #us: (N, M+1)
+        cfl = a*solver.h/ivp.dx
+        print("M =", M, " CFL =", cfl)
+        #CFL = a * dt/dx = a*(T*N) / M
+        rms = np.sum(np.abs(us)**2/N,axis=0)**(1./2)
+        plt.plot(tt, rms/rms[0], label=f"CFL = {cfl:.2f}  (M = {M})")
+    plt.xlabel("Tid t")
+    plt.ylabel("RMS (normerad)")
+    plt.title("RMS vs tid")
+    plt.legend()
+    plt.grid()
+    plt.show()
+    #not conserving the norm, CFL below 1 leads to damped norm
+
+#5.1
+
+#u_tt = 2*u*u_x^2 + u^2*u_xx
+
+#5.2
+
+#u(t+Dt, x) = u(t, x) - Dt * u*u_x + (Dt)^2/2! * (2*u*u_x^2+u^2*u_xx)
+#U^(n+1) = U^n - Dt * U^n*S_(Dx)*U^n + (Dt)^2/2! * (2*U^n*(S_(Dx)*U^n)^2 + (U^n)^2*T_(Dx)*U^n) ...
+
+
+#5.3
+def LW(Un, mu):
+    U_prime = (np.roll(Un, -1) - np.roll(Un, 1))
+    U_biss = (np.roll(Un, -1) - 2*Un + np.roll(Un, 1))
+    U_new = Un - 1/2 * mu * Un * U_prime + 1/2 * mu**2 * (1/2*Un*U_prime**2 + Un**2*U_biss)
+    return U_new
+
+
+
+#5.4
+
+def periodicT(N, dx):
+    T = np.diag(-2*np.ones(N)) + np.diag(np.ones(N-1), 1) + np.diag(np.ones(N-1), -1)
+    T[0, -1] = 1       
+    T[-1, 0] = 1          
+    return T / dx**2
+
+
+class ViscousBurgerIVP(IVP):
+    def __init__(self, t0, T, d, N, g):
+        self.d = d
+        self.dx = 1/N
+        self.grid = np.arange(N) * self.dx
+        self.A = periodicT(N, self.dx)
+        super().__init__(t0, T, g(self.grid))
+
+class ViscousBurgerSolver(Solver):
+    def __init__(self, ivp, M):              
+        super().__init__(ivp, M)                   
+        I = np.eye(len(ivp.y0))
+        Ad = ivp.d * ivp.A
+        self.B = I - self.h/2 * Ad
+        self.C = I + self.h/2 * Ad
+
+    def step(self, tn, un):
+        U_lw = LW(un, self.h / self.ivp.dx)
+        return scipy.linalg.solve(self.B, self.C @ U_lw)
+
+#5.5
+
+def f55():
+    def g(x):
+        return 2*np.exp(-100*(x-0.5)**2)
+
+    N = 300
+    T = 2
+    M = 2000
+    d = 0.01
+
+    ivp = ViscousBurgerIVP(t0=0, T=T, d=d, N=N, g=g)
+    solver = ViscousBurgerSolver(ivp, M)
+    print("mu*max(abs(u0)) =", solver.h/ivp.dx * np.max(np.abs(ivp.y0))) 
+    #ska vara <1
+    tt, us = solver.integrate()                                       
+
+    #Lägger till u(t,1) = u(t,0) för plotten
+    xx = np.append(ivp.grid, 1.0)
+    U = np.vstack([us, us[0:1, :]])
+    TT, XX = np.meshgrid(tt, xx)
+
+    #3D-yta
+    fig = plt.figure(figsize=(10, 7))
+    ax = fig.add_subplot(projection='3d')
+    ax.plot_surface(TT, XX, U, cmap=plt.colormaps['viridis'])
+    ax.set_xlabel("Tid t")
+    ax.set_ylabel("Position x")
+    ax.set_zlabel("u(t,x)")
+    ax.set_title(f"Viscous Burgers, d = {d}, N = {N}, M = {M}")
+    
+    plt.show()
